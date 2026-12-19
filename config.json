@@ -1,0 +1,16 @@
+{
+  "host": "franciqp.aternos.me",
+  "port": 61054,
+  "version": "1.21.8",
+  "username": "Adolf",
+  "ownerUsername": "Frvnekkk,FranciQ",
+  "password": "",
+  "loginDelayMs": 3500,
+  "reconnectDelayMs": 15000,
+  "antiAfkIntervalMs": 30000,
+  "chatPrefix": "!",
+  "autoLogin": true,
+  "autoRegister": false,
+  "autoReplyWhenMentioned": true,
+  "helpMessageCooldownMs": 60000
+}
