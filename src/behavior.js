@@ -32,6 +32,7 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
   let alive = true;
   let spot = null;
   let lastRestock = 0;
+  let lastIdleNote = 0;
   const state = { casting: false };
   const warnOwner = msg => tell && tell.toOwner(msg);
 
@@ -82,6 +83,12 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
       try { worked = await farmStep(bot); }
       catch (err) { console.log("[farm]", err.message); }
       finally { inFarm = false; }
+      if (!worked && Date.now() - lastIdleNote > 300000) {
+        lastIdleNote = Date.now();
+        const p = bot.entity.position;
+        console.log(`[farm] nic do zrobienia w pobliżu (${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)})`);
+        warnOwner("Farma: nie widzę dojrzałych upraw, dyń ani trzciny w pobliżu. Podejdź ze mną do farmy (!follow), potem napisz !farm.");
+      }
       // brak pracy: rzadziej szukamy, bo szukanie bloków kosztuje CPU
       return next(worked ? rand(500, 1800) : rand(5000, 9000));
     }
