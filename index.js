@@ -207,6 +207,14 @@ function boot() {
     }, (currentConfig.loginDelayMs || 3500) + 5000);
   });
 
+  // Serwer blokuje komendy ("wczytujemy paczkę zasobów"), dopóki klient nie potwierdzi paczki
+  bot.on("resourcePack", () => {
+    setTimeout(() => {
+      try { bot.acceptResourcePack(); console.log("[bot] paczka zasobów zaakceptowana"); }
+      catch (err) { console.log("[bot] resource pack:", err.message); }
+    }, 500);
+  });
+
   bot.on("messagestr", (message) => {
     const text = String(message || "");
     const lower = text.toLowerCase();
