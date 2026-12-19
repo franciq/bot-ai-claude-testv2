@@ -17,6 +17,7 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
   bot.pathfinder.thinkTimeout = 3000; // mniej CPU przy trudnych ścieżkach
 
   let home = bot.entity.position.clone();
+  let followName = null;
   let mode = "wander"; // wander | follow | stay | farm | fish
   let timer = null;
   let alive = true;
@@ -105,6 +106,7 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
       const target = bot.players[username]?.entity;
       if (!target) return false;
       reel();
+      followName = username;
       mode = "follow";
       bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true);
       return true;
@@ -118,7 +120,7 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
 
     // Śmierć: zapamiętuje, co robił, i zatrzymuje się do powrotu
     death() {
-      const snap = { mode, spot: spot ? spot.clone() : null, label: LABELS[mode] || mode };
+      const snap = { mode, followName, spot: spot ? spot.clone() : null, label: LABELS[mode] || mode };
       state.casting = false;
       mode = "stay";
       bot.pathfinder.setGoal(null);
@@ -128,6 +130,14 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
     async resume(snap) {
       if (!snap || !alive) return null;
       home = bot.entity.position.clone();
+      if (snap.mode === "follow") {
+        const target = bot.players[snap.followName]?.entity;
+        if (!target) return "stanie w miejscu, gracz jest niedostępny";
+        followName = snap.followName;
+        mode = "follow";
+        bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true);
+        return "śledzenie gracza";
+      }
       if (snap.mode === "farm") { farm(); return "farmę"; }
       if (snap.mode === "wander") { wander(); return "spacer"; }
       if (snap.mode === "fish") {
