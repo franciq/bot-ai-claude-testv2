@@ -16,6 +16,15 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
   bot.pathfinder.setMovements(moves);
   bot.pathfinder.thinkTimeout = 3000; // mniej CPU przy trudnych ścieżkach
 
+  // Diagnostyka: kto zmienia cel pathfindera podczas farmy
+  const rawSetGoal = bot.pathfinder.setGoal.bind(bot.pathfinder);
+  bot.pathfinder.setGoal = (goal, dynamic) => {
+    bot.__lastGoalSetBy = (new Error().stack.split("\n")[2] || "").trim();
+    return rawSetGoal(goal, dynamic);
+  };
+  let inFarm = false;
+  bot.__farmCancel = () => inFarm && mode !== "farm";
+
   let home = bot.entity.position.clone();
   let followName = null;
   let mode = "wander"; // wander | follow | stay | farm | fish
@@ -69,8 +78,10 @@ function startBehavior(bot, { radius = 12, tell } = {}) {
     }
     if (mode === "farm") {
       let worked = false;
+      inFarm = true;
       try { worked = await farmStep(bot); }
       catch (err) { console.log("[farm]", err.message); }
+      finally { inFarm = false; }
       // brak pracy: rzadziej szukamy, bo szukanie bloków kosztuje CPU
       return next(worked ? rand(500, 1800) : rand(5000, 9000));
     }
