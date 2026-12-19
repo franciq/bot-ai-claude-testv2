@@ -245,7 +245,7 @@ function boot() {
   });
 
   bot.on("kicked", (reason) => {
-    const text = typeof reason === "string" ? reason : (reason && reason.toString ? reason.toString() : "kicked");
+    const text = typeof reason === "string" ? reason : (reason ? JSON.stringify(reason) : "kicked");
     console.log("[bot] kicked:", text);
     brain.note(`Kick: ${text}`);
   });
