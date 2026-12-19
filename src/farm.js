@@ -133,8 +133,21 @@ async function restockFood(bot, want = 12) {
 }
 
 // Jedna czynność na wywołanie. Zwraca true, jeśli coś zrobiła.
+let lastDeposit = Date.now();
+const DEPOSIT_EVERY = 120000; // co 2 minuty odkłada plony do skrzyni
 async function farmStep(bot) {
-  if (bot.inventory.emptySlotCount() < 2 && await deposit(bot)) return true;
+  const full = bot.inventory.emptySlotCount() < 2;
+  const due = Date.now() - lastDeposit > DEPOSIT_EVERY;
+  if (full || due) {
+    lastDeposit = Date.now(); // także przy porażce, żeby nie próbować w kółko
+    const hasProduce = bot.inventory.items().some(i => PRODUCE.includes(i.name));
+    if (hasProduce) {
+      try {
+        if (await deposit(bot)) { console.log("[farm] odłożono plony do skrzyni"); return true; }
+        console.log("[farm] brak skrzyni w zasięgu 24 bloków");
+      } catch (err) { console.log("[farm] odkładanie nieudane:", err.message); }
+    }
+  }
 
   const ripe = nearestMatching(bot, Object.keys(CROPS),
     b => Number(b.getProperties().age) === CROPS[b.name].age);
@@ -149,9 +162,9 @@ async function farmStep(bot) {
     return true;
   }
 
-  // Dynie: tylko takie, które wyrosły przy łodydze (nie rusza ozdób i budowli)
+  // Dynie: tylko takie, które wyrosły przy łodydze (attached lub młoda łodyga; nie rusza ozdób i budowli)
   const pumpkin = nearestMatching(bot, ["pumpkin"],
-    b => SIDES.some(([x, z]) => bot.blockAt(b.position.offset(x, 0, z))?.name === "attached_pumpkin_stem"), 32);
+    b => SIDES.some(([x, z]) => bot.blockAt(b.position.offset(x, 0, z))?.name?.endsWith("pumpkin_stem")), 32);
   if (pumpkin) {
     const p = pumpkin.position;
     console.log(`[farm] dynia ${p.x} ${p.y} ${p.z}`);
