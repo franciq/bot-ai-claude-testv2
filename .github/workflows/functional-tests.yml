@@ -1,0 +1,17 @@
+name: Functional tests
+on:
+  push:
+    branches: [fix-bot-functionality, main]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: git ls-files '*.js' | while IFS= read -r file; do node --check "$file" || exit 1; done
+      - name: Run functional tests
+        run: node --test test/*.test.js
