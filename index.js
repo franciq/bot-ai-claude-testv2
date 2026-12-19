@@ -191,6 +191,10 @@ function boot() {
     setTimeout(() => {
       if (!authDone && loginAttempts === 0 && registerAttempts === 0) tryAuth("login");
     }, (currentConfig.loginDelayMs || 3500) + 2000);
+    // Jeśli po /login nadal brak potwierdzenia, spróbuj /register (konto mogło nie istnieć)
+    setTimeout(() => {
+      if (!authDone && registerAttempts === 0) tryAuth("register");
+    }, (currentConfig.loginDelayMs || 3500) + 12000);
 
     tell.toOwner("Jestem online.");
 
@@ -207,6 +211,7 @@ function boot() {
     const text = String(message || "");
     const lower = text.toLowerCase();
 
+    if (text.trim()) console.log("[server]", text.slice(0, 300));
     handleAuthMessage(lower);
 
     // Prosta próba wyciągnięcia nicku z wiadomości czatu.
@@ -263,7 +268,9 @@ function boot() {
 
   bot.on("kicked", (reason) => {
     const text = typeof reason === "string" ? reason : (reason ? JSON.stringify(reason) : "kicked");
-    console.log("[bot] kicked:", text);
+    let plain = text;
+    try { plain = JSON.stringify(reason).match(/"text":"([^"]+)"/g)?.map(m => m.slice(8, -1)).join("") || text; } catch {}
+    console.log("[bot] kicked:", plain.slice(0, 300));
     brain.note(`Kick: ${text}`);
   });
 
