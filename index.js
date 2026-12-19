@@ -13,6 +13,7 @@ const { createBrain } = require("./src/ai/brain");
 const { pathfinder, startBehavior } = require("./src/behavior");
 const { handleOwnerWhisper } = require("./src/whisper");
 const { createTell } = require("./src/tell");
+const { createAuth } = require("./src/auth");
 const { sleep, rand } = require("./src/human");
 
 const configPath = path.join(__dirname, "config.json");
@@ -69,44 +70,7 @@ function safeChat(text) {
   }
 }
 
-let loginAttempts = 0;
-let registerAttempts = 0;
-let authDone = false;
-let lastAuthAt = 0;
-const MAX_AUTH_ATTEMPTS = 3;
-
-function tryAuth(kind) {
-  const cfg = loadConfig();
-  if (!cfg.password || authDone) return;
-  if (Date.now() - lastAuthAt < 2500) return;
-  if (kind === "register") {
-    if (!cfg.autoRegister || registerAttempts >= MAX_AUTH_ATTEMPTS) return;
-    registerAttempts++;
-    lastAuthAt = Date.now();
-    safeChat(`/register ${cfg.password} ${cfg.password}`);
-  } else {
-    if (!cfg.autoLogin || loginAttempts >= MAX_AUTH_ATTEMPTS) return;
-    loginAttempts++;
-    lastAuthAt = Date.now();
-    safeChat(`/login ${cfg.password}`);
-  }
-}
-
-function handleAuthMessage(lower) {
-  if (authDone) return;
-  if (/(successful|success|zalogowano|zalogowany|zarejestrowano|logged in|registered successfully|pomyślnie|poprawnie)/.test(lower)
-      && !/(please|prosz|\/login|\/register)/.test(lower)) {
-    authDone = true;
-    return;
-  }
-  const wantsRegister = /\/(register|reg)\b|zarejestruj|not registered|nie jesteś zarejestrowany|nie masz konta/.test(lower);
-  const wantsLogin = /\/(login|l)\b|zaloguj|please log ?in/.test(lower);
-  if (!wantsRegister && !wantsLogin) return;
-  setTimeout(() => {
-    if (wantsLogin && !/not registered|nie jesteś zarejestrowany|nie masz konta/.test(lower)) tryAuth("login");
-    else if (wantsRegister) tryAuth("register");
-  }, 1000);
-}
+let auth = null;
 
 function boot() {
   const currentConfig = loadConfig();
@@ -183,18 +147,10 @@ function boot() {
     if (antiAfkStop) antiAfkStop();
     antiAfkStop = startAntiAfk(bot, currentConfig.antiAfkIntervalMs || 30000, () => behavior?.isBusy());
 
-    loginAttempts = 0;
-    registerAttempts = 0;
-    authDone = false;
-
-    // Awaryjnie: jeśli serwer nie wyśle komunikatu, spróbuj /login po opóźnieniu
-    setTimeout(() => {
-      if (!authDone && loginAttempts === 0 && registerAttempts === 0) tryAuth("login");
-    }, (currentConfig.loginDelayMs || 3500) + 2000);
-    // Jeśli po /login nadal brak potwierdzenia, spróbuj /register (konto mogło nie istnieć)
-    setTimeout(() => {
-      if (!authDone && registerAttempts === 0) tryAuth("register");
-    }, (currentConfig.loginDelayMs || 3500) + 12000);
+    if (auth) auth.stop();
+    auth = createAuth({ bot, config: currentConfig });
+    console.log(`[auth] start (autoLogin=${currentConfig.autoLogin}, autoRegister=${currentConfig.autoRegister}, hasPassword=${Boolean(currentConfig.password)})`);
+    auth.start(currentConfig.loginDelayMs || 2000);
 
     tell.toOwner("Jestem online.");
 
@@ -223,7 +179,7 @@ function boot() {
     // Serwer CastleSMP: "[PW] Nick → Ty » treść" (mineflayer tego nie rozpoznaje jako whisper)
     const pw = /^\[PW\]\s+(\S+)\s*(?:→|->)\s*(?:Ty|You)\s*(?:»|>>?)\s*(.+)$/.exec(text.trim());
     if (pw) onPrivate(pw[1], pw[2]);
-    handleAuthMessage(lower);
+    if (auth) auth.onMessage(text);
 
     // Prosta próba wyciągnięcia nicku z wiadomości czatu.
     // Mineflayer zwykle podaje messagestr bez pewnej struktury, więc to jest heurystyka.
@@ -237,6 +193,10 @@ function boot() {
       return;
     }
   });
+
+  bot.once("end", () => { if (auth) auth.stop(); });
+  bot.on("title", (t) => { const x = typeof t === "string" ? t : JSON.stringify(t); if (auth) auth.onMessage(x); });
+  bot.on("actionBar", (m) => { if (auth) auth.onMessage(String(m)); });
 
   bot.on("chat", (username, message) => {
     if (username === bot.username) return;
