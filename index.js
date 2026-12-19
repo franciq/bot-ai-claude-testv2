@@ -138,6 +138,18 @@ function boot() {
     }
   });
 
+  // Serwer (limbo przed /login) wyrzuca za ruch ("invalid_player_movement"):
+  // fizyka stoi, dopóki bot się nie zaloguje (albo minie 20 s).
+  bot.physicsEnabled = false;
+  auth = null;
+  const bootAt = Date.now();
+  const physicsWait = setInterval(() => {
+    if (!auth || auth.isDone() || Date.now() - bootAt > 20000) {
+      if (auth || Date.now() - bootAt > 20000) { bot.physicsEnabled = true; clearInterval(physicsWait); console.log("[bot] fizyka włączona"); }
+    }
+  }, 500);
+  bot.once("end", () => clearInterval(physicsWait));
+
   bot.once("spawn", () => {
     console.log("[bot] spawn");
 
