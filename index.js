@@ -212,6 +212,9 @@ function boot() {
     const lower = text.toLowerCase();
 
     if (text.trim()) console.log("[server]", text.slice(0, 300));
+    // Serwer CastleSMP: "[PW] Nick → Ty » treść" (mineflayer tego nie rozpoznaje jako whisper)
+    const pw = /^\[PW\]\s+(\S+)\s*(?:→|->)\s*(?:Ty|You)\s*(?:»|>>?)\s*(.+)$/.exec(text.trim());
+    if (pw) onPrivate(pw[1], pw[2]);
     handleAuthMessage(lower);
 
     // Prosta próba wyciągnięcia nicku z wiadomości czatu.
@@ -232,12 +235,18 @@ function boot() {
     chat.onMessage(username, message);
   });
 
-  bot.on("whisper", (username, message) => {
+  const seenWhispers = new Map();
+  function onPrivate(username, message) {
+    // ten sam PW może przyjść dwa razy (natywny whisper + format serwera)
+    const key = `${username}:${message}`;
+    if (Date.now() - (seenWhispers.get(key) || 0) < 1500) return;
+    seenWhispers.set(key, Date.now());
     if (username === bot.username) return;
     if (handleOwnerWhisper(username, message, currentConfig, safeChat)) return;
     // prywatna wiadomość jest zawsze do bota, więc nick nie jest potrzebny
     chat.onMessage(username, message.startsWith(currentConfig.chatPrefix) ? message : `${bot.username} ${message}`);
-  });
+  }
+  bot.on("whisper", onPrivate);
 
   bot.on("message", (jsonMsg) => {
     try {
