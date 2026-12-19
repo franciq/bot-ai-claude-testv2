@@ -59,8 +59,6 @@ let antiAfkStop = null;
 let behavior = null;
 let reconnect = null;
 let isShuttingDown = false;
-let loginDoneThisSession = false;
-let registerDoneThisSession = false;
 
 function safeChat(text) {
   if (!bot || !bot.chat) return;
@@ -69,6 +67,45 @@ function safeChat(text) {
   } catch (err) {
     console.log("[chat] nie udało się wysłać wiadomości:", err.message);
   }
+}
+
+let loginAttempts = 0;
+let registerAttempts = 0;
+let authDone = false;
+let lastAuthAt = 0;
+const MAX_AUTH_ATTEMPTS = 3;
+
+function tryAuth(kind) {
+  const cfg = loadConfig();
+  if (!cfg.password || authDone) return;
+  if (Date.now() - lastAuthAt < 2500) return;
+  if (kind === "register") {
+    if (!cfg.autoRegister || registerAttempts >= MAX_AUTH_ATTEMPTS) return;
+    registerAttempts++;
+    lastAuthAt = Date.now();
+    safeChat(`/register ${cfg.password} ${cfg.password}`);
+  } else {
+    if (!cfg.autoLogin || loginAttempts >= MAX_AUTH_ATTEMPTS) return;
+    loginAttempts++;
+    lastAuthAt = Date.now();
+    safeChat(`/login ${cfg.password}`);
+  }
+}
+
+function handleAuthMessage(lower) {
+  if (authDone) return;
+  if (/(successful|success|zalogowano|zalogowany|zarejestrowano|logged in|registered successfully|pomyślnie|poprawnie)/.test(lower)
+      && !/(please|prosz|\/login|\/register)/.test(lower)) {
+    authDone = true;
+    return;
+  }
+  const wantsRegister = /\/(register|reg)\b|zarejestruj|not registered|nie jesteś zarejestrowany|nie masz konta/.test(lower);
+  const wantsLogin = /\/(login|l)\b|zaloguj|please log ?in/.test(lower);
+  if (!wantsRegister && !wantsLogin) return;
+  setTimeout(() => {
+    if (wantsLogin && !/not registered|nie jesteś zarejestrowany|nie masz konta/.test(lower)) tryAuth("login");
+    else if (wantsRegister) tryAuth("register");
+  }, 1000);
 }
 
 function boot() {
@@ -146,21 +183,13 @@ function boot() {
     if (antiAfkStop) antiAfkStop();
     antiAfkStop = startAntiAfk(bot, currentConfig.antiAfkIntervalMs || 30000, () => behavior?.isBusy());
 
-    loginDoneThisSession = false;
-    registerDoneThisSession = false;
+    loginAttempts = 0;
+    registerAttempts = 0;
+    authDone = false;
 
+    // Awaryjnie: jeśli serwer nie wyśle komunikatu, spróbuj /login po opóźnieniu
     setTimeout(() => {
-      if (currentConfig.password && currentConfig.autoLogin && !loginDoneThisSession) {
-        safeChat(`/login ${currentConfig.password}`);
-        loginDoneThisSession = true;
-      }
-    }, currentConfig.loginDelayMs || 3500);
-
-    setTimeout(() => {
-      if (currentConfig.password && currentConfig.autoRegister && !registerDoneThisSession) {
-        safeChat(`/register ${currentConfig.password} ${currentConfig.password}`);
-        registerDoneThisSession = true;
-      }
+      if (!authDone && loginAttempts === 0 && registerAttempts === 0) tryAuth("login");
     }, (currentConfig.loginDelayMs || 3500) + 2000);
 
     tell.toOwner("Jestem online.");
@@ -178,19 +207,7 @@ function boot() {
     const text = String(message || "");
     const lower = text.toLowerCase();
 
-    if (lower.includes("register") && currentConfig.password && currentConfig.autoRegister && !registerDoneThisSession) {
-      setTimeout(() => {
-        safeChat(`/register ${currentConfig.password} ${currentConfig.password}`);
-        registerDoneThisSession = true;
-      }, 1000);
-    }
-
-    if (lower.includes("login") && currentConfig.password && currentConfig.autoLogin && !loginDoneThisSession) {
-      setTimeout(() => {
-        safeChat(`/login ${currentConfig.password}`);
-        loginDoneThisSession = true;
-      }, 1000);
-    }
+    handleAuthMessage(lower);
 
     // Prosta próba wyciągnięcia nicku z wiadomości czatu.
     // Mineflayer zwykle podaje messagestr bez pewnej struktury, więc to jest heurystyka.
