@@ -194,7 +194,7 @@ function boot() {
 
     // Prosta próba wyciągnięcia nicku z wiadomości czatu.
     // Mineflayer zwykle podaje messagestr bez pewnej struktury, więc to jest heurystyka.
-    const mentionOwner = lower.includes(String(currentConfig.ownerUsername || "franciq").toLowerCase());
+    const mentionOwner = currentConfig.owners.some(owner => lower.includes(owner.toLowerCase()));
     if (mentionOwner) {
       brain.note(`Wiadomość z wzmianką o właścicielu: ${text}`);
     }
