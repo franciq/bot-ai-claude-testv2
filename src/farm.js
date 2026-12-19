@@ -16,8 +16,20 @@ const AXES = ["netherite_axe", "diamond_axe", "iron_axe", "stone_axe", "golden_a
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // Zatrzymuje się w losowej odległości, nie zawsze w tym samym miejscu
-const near = (bot, pos, range, sloppy = 1) =>
-  bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, range + Math.floor(Math.random() * (sloppy + 1))));
+// Gdy ktoś zmieni tryb (np. !follow), farma przerywa i nie nadpisuje nowego celu.
+// Zmiana celu przez coś innego niż komenda jest ponawiana (kilka razy).
+const cancelled = bot => typeof bot.__farmCancel === "function" && bot.__farmCancel();
+const near = async (bot, pos, range, sloppy = 1) => {
+  for (let attempt = 0; ; attempt++) {
+    if (cancelled(bot)) throw new Error("cancelled");
+    try {
+      return await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, range + Math.floor(Math.random() * (sloppy + 1))));
+    } catch (err) {
+      if (err.name !== "GoalChanged" || cancelled(bot) || attempt >= 2) throw err;
+      console.log("[farm] cel zmieniony, ponawiam:", bot.__lastGoalSetBy || "?");
+    }
+  }
+};
 const find = (bot, matching) => bot.findBlock({ matching, maxDistance: 24, useExtraInfo: true });
 
 // Cele, przy których coś poszło nie tak (np. nieosiągalne): pomijane przez minutę,
