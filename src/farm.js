@@ -20,12 +20,26 @@ const near = (bot, pos, range, sloppy = 1) =>
   bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, range + Math.floor(Math.random() * (sloppy + 1))));
 const find = (bot, matching) => bot.findBlock({ matching, maxDistance: 24, useExtraInfo: true });
 
+// Cele, przy których coś poszło nie tak (np. nieosiągalne): pomijane przez minutę,
+// żeby jeden zły blok nie blokował całej farmy.
+const badTargets = new Map();
+const keyOf = pos => `${pos.x},${pos.y},${pos.z}`;
+const markBad = pos => badTargets.set(keyOf(pos), Date.now() + 60000);
+const isBad = pos => {
+  const until = badTargets.get(keyOf(pos));
+  if (!until) return false;
+  if (until < Date.now()) { badTargets.delete(keyOf(pos)); return false; }
+  return true;
+};
+
 // findBlocks po id jest tańsze niż funkcja sprawdzająca każdy blok.
-// Wybiera losowo spośród 3 najbliższych, więc kolejność zbioru nie jest idealna.
+// Przegląda do 512 najbliższych bloków (dekoracyjne dynie nie zasłaniają prawdziwych),
+// wybiera losowo spośród 3 najbliższych pasujących.
 function nearestMatching(bot, names, test, maxDistance = 20) {
   const ids = names.map(n => bot.registry.blocksByName[n]?.id).filter(id => id !== undefined);
   const hits = [];
-  for (const pos of bot.findBlocks({ matching: ids, maxDistance, count: 48 })) {
+  for (const pos of bot.findBlocks({ matching: ids, maxDistance, count: 512 })) {
+    if (isBad(pos)) continue;
     const block = bot.blockAt(pos);
     if (block && test(block)) hits.push(block);
     if (hits.length >= 3) break;
@@ -125,12 +139,22 @@ async function farmStep(bot) {
 
   // Dynie: tylko takie, które wyrosły przy łodydze (nie rusza ozdób i budowli)
   const pumpkin = nearestMatching(bot, ["pumpkin"],
-    b => SIDES.some(([x, z]) => bot.blockAt(b.position.offset(x, 0, z))?.name === "attached_pumpkin_stem"));
+    b => SIDES.some(([x, z]) => bot.blockAt(b.position.offset(x, 0, z))?.name === "attached_pumpkin_stem"), 32);
   if (pumpkin) {
-    await near(bot, pumpkin.position, 2);
-    await breakBlock(bot, pumpkin, bestAxe(bot)); // siekiera, jeśli ją ma
-    await near(bot, pumpkin.position, 1);
-    await sleep(rand(300, 800));
+    const p = pumpkin.position;
+    console.log(`[farm] dynia ${p.x} ${p.y} ${p.z}`);
+    try {
+      await near(bot, p, 2);
+      const still = bot.blockAt(p);
+      if (still?.name === "pumpkin") {
+        await breakBlock(bot, still, bestAxe(bot)); // siekiera, jeśli ją ma
+        await near(bot, p, 1);
+        await sleep(rand(300, 800));
+      }
+    } catch (err) {
+      console.log(`[farm] dynia ${p.x} ${p.y} ${p.z} pominięta: ${err.message}`);
+      markBad(p);
+    }
     return true;
   }
 
@@ -158,4 +182,4 @@ async function farmStep(bot) {
   return false;
 }
 
-module.exports = { farmStep, deposit, restockFood };
+module.exports = { farmStep, deposit, restockFood, nearestMatching };
