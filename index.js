@@ -82,6 +82,8 @@ function boot() {
     username: currentConfig.username,
     version: currentConfig.version,
     auth: "offline",
+    // Musi być opcją: przypisanie po createBot nadpisuje plugin fizyki, gdy się ładuje.
+    physicsEnabled: false,
     viewDistance: "tiny" // mniej chunków = mniej RAM i CPU
   });
 
@@ -140,7 +142,6 @@ function boot() {
 
   // Serwer (limbo przed /login) wyrzuca za ruch ("invalid_player_movement"):
   // fizyka stoi, dopóki bot się nie zaloguje (albo minie 20 s).
-  bot.physicsEnabled = false;
   auth = null;
   const bootAt = Date.now();
   const physicsWait = setInterval(() => {
