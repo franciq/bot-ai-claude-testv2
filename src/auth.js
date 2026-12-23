@@ -12,6 +12,7 @@ function createAuth({ bot, config, log = console.log, retryMs = 4000, maxAttempt
   let attempts = 0;
   let registered = 0;
   let timer = null;
+  let delayed = [];
   let lastSent = 0;
 
   function chat(t) { try { bot.chat(t); } catch (e) { log(`[auth] błąd wysyłania: ${e.message}`); } }
@@ -61,13 +62,19 @@ function createAuth({ bot, config, log = console.log, retryMs = 4000, maxAttempt
     // Awaryjnie, gdy serwer nic nie napisze: próbuj /login cyklicznie.
     timer = setInterval(() => send("login"), retryMs);
     timer.unref?.();
-    setTimeout(() => send("login"), delayMs);
+    const first = setTimeout(() => send("login"), delayMs);
     // Brak potwierdzenia po kilku próbach /login: konto mogło nie istnieć
     const t = setTimeout(() => { if (!done && registered === 0) send("register"); }, delayMs + 10000);
     t.unref?.();
+    delayed = [first, t];
   }
 
-  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  // Po rozłączeniu nic już nie wysyłamy (inaczej logi pokazują /login po "end").
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null; }
+    delayed.forEach(clearTimeout);
+    delayed = [];
+  }
 
   return { start, stop, onMessage, isDone: () => done };
 }
